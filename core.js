@@ -93,10 +93,17 @@ const REMINDERS = {
   },
 };
 
+const SETTLED = {
+  ar: 'شكراً {name}، الخدمة تخلصت كاملة. الله يخليك 🙏',
+  fr: 'Merci {name}, la prestation est entièrement réglée. 🙏',
+};
+
 export function buildReminder(job, tone, lang, today = todayISO()) {
   const t = REMINDERS[lang] || REMINDERS.ar;
   const tpl = t[TONES.includes(tone) ? tone : 'normal'];
   const { remaining } = computeJob(job, today);
+  // a settled job must never produce a dunning message for 0 DH
+  if (remaining <= 0) return (SETTLED[lang] || SETTLED.ar).replace(/\{name\}/g, job.client || '');
   return tpl
     .replace(/\{name\}/g, job.client || '')
     .replace(/\{amount\}/g, formatMoney(remaining, lang))

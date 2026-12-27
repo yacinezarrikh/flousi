@@ -16,6 +16,7 @@ const state = {
   tone: 'soft',
   msgLang: 'ar',
   photo: '',
+  focusSel: null,
 };
 
 /* ---------- storage ---------- */
@@ -156,7 +157,6 @@ function jobView() {
   if (!job) return homeView();
   const c = computeJob(job);
   const L = (k) => esc(t(state.lang, k));
-  const msg = buildReminder(job, state.tone, state.msgLang);
   const payments = (job.payments || []).map((p) => `<li><span>${esc(formatDate(p.date, state.lang))}</span><b>${esc(formatMoney(p.amount, state.lang))}</b></li>`).join('');
 
   return `
@@ -184,7 +184,10 @@ function jobView() {
       </form>
     </div>
 
-    <div class="panel">
+    ${c.remaining <= 0 ? `<div class="panel">
+      <h2>${L('remind')}</h2>
+      <p class="hint">${L('settledNote')}</p>
+    </div>` : `<div class="panel">
       <h2>${L('remind')}</h2>
       <div class="seg" role="group" aria-label="${L('remind')}">
         ${['soft', 'normal', 'firm'].map((tone) => `<button type="button" data-action="tone" data-tone="${tone}" aria-pressed="${state.tone === tone}">${esc(t(state.lang, 'tone' + tone[0].toUpperCase() + tone.slice(1)))}</button>`).join('')}
@@ -193,12 +196,12 @@ function jobView() {
         <button type="button" data-action="msglang" data-lang="ar" aria-pressed="${state.msgLang === 'ar'}">${L('msgAr')}</button>
         <button type="button" data-action="msglang" data-lang="fr" aria-pressed="${state.msgLang === 'fr'}">${L('msgFr')}</button>
       </div>
-      <textarea id="msg" dir="${state.msgLang === 'ar' ? 'rtl' : 'ltr'}" aria-label="${L('remind')}">${esc(msg)}</textarea>
+      <textarea id="msg" dir="${state.msgLang === 'ar' ? 'rtl' : 'ltr'}" aria-label="${L('remind')}">${esc(buildReminder(job, state.tone, state.msgLang))}</textarea>
       ${job.phone ? '' : `<p class="hint">${L('phoneMissing')}</p>`}
       <div class="btn-row">
         <button class="btn btn-primary" type="button" data-action="send">${L('sendWhatsapp')}</button>
       </div>
-    </div>
+    </div>`}
 
     <div class="btn-row">
       <button class="btn" type="button" data-action="letter">${L('letter')}</button>
@@ -252,6 +255,11 @@ function render() {
         : homeView();
   main.innerHTML = html;
   hydratePhotos();
+  if (state.focusSel) {
+    const target = document.querySelector(state.focusSel);
+    state.focusSel = null;
+    if (target) target.focus();
+  }
   if (state.view !== lastView) {
     lastView = state.view;
     window.scrollTo(0, 0);
@@ -302,8 +310,8 @@ document.addEventListener('click', async (ev) => {
   if (action === 'new') { state.view = 'new'; state.photo = ''; render(); $('#client')?.focus(); }
   else if (action === 'back') { state.view = state.view === 'letter' ? 'job' : 'home'; render(); }
   else if (action === 'open') { state.jobId = el.dataset.id; state.view = 'job'; state.tone = 'soft'; state.msgLang = state.lang; render(); }
-  else if (action === 'tone') { state.tone = el.dataset.tone; render(); }
-  else if (action === 'msglang') { state.msgLang = el.dataset.lang; render(); }
+  else if (action === 'tone') { state.focusSel = `[data-action="tone"][data-tone="${el.dataset.tone}"]`; state.tone = el.dataset.tone; render(); }
+  else if (action === 'msglang') { state.focusSel = `[data-action="msglang"][data-lang="${el.dataset.lang}"]`; state.msgLang = el.dataset.lang; render(); }
   else if (action === 'send') {
     const job = currentJob();
     const text = $('#msg').value;
