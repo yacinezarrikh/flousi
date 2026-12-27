@@ -386,16 +386,18 @@ document.addEventListener('submit', (ev) => {
 });
 
 /* ---------- boot ---------- */
-async function boot() {
+function boot() {
   loadJobs();
-  try {
-    if (await migratePhotos(state.jobs)) saveJobs();
-  } catch { /* IndexedDB unavailable: keep photos inline */ }
   const fromUrl = params.get('lang');
   let stored = null;
   try { stored = localStorage.getItem(LANG_KEY); } catch { stored = null; }
   const lang = (fromUrl === 'ar' || fromUrl === 'fr') ? fromUrl : (stored === 'ar' || stored === 'fr' ? stored : null);
   if (lang) setLang(lang); else render();
+
+  // migration runs after the first paint: opening IndexedDB must not delay the cards
+  migratePhotos(state.jobs)
+    .then((changed) => { if (changed) { saveJobs(); render(); } })
+    .catch(() => {});
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
