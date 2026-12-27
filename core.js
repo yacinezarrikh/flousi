@@ -21,7 +21,7 @@ export function normalizePhone(raw) {
 
 export function formatMoney(n, lang) {
   const v = Math.round(Number(n) || 0);
-  const s = v.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, ' ');
+  const s = v.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, '\u00a0'); // unbreakable groups
   const isolated = `\u2066${s}\u2069`; // keep digits in reading order inside Arabic text
   return lang === 'ar' ? `${isolated} د.م.` : `${isolated} DH`;
 }

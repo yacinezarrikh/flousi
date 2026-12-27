@@ -6,7 +6,7 @@ import {
 } from './core.js';
 import { UI } from './i18n.js';
 
-const plain = (v) => String(v).replace(/[\u2066\u2069]/g, '');
+const plain = (v) => String(v).replace(/[\u2066\u2069]/g, '').replace(/\u00a0/g, ' ');
 
 test('normalizePhone accepts Moroccan formats', () => {
   assert.equal(normalizePhone('0612345678'), '212612345678');
