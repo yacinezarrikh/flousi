@@ -27,7 +27,7 @@
 ## الاختبارات
 
 ```bash
-node --test tests/app.test.mjs
+node --test app.test.mjs
 ```
 
 ## النشر
