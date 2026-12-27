@@ -185,7 +185,7 @@ function jobView() {
     </div>
 
     ${c.remaining <= 0 ? `<div class="panel">
-      <h2>${L('remind')}</h2>
+      <h2>${L('settledTitle')}</h2>
       <p class="hint">${L('settledNote')}</p>
     </div>` : `<div class="panel">
       <h2>${L('remind')}</h2>
