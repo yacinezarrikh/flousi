@@ -365,6 +365,7 @@ document.addEventListener('submit', (ev) => {
       if (pendingPhoto) {
         putPhoto(job.id, pendingPhoto).then(() => {
           job.hasPhoto = true;
+          job.photo = ''; // the bytes now live in IndexedDB only
           saveJobs();
           render();
         }).catch(() => toast(t(state.lang, 'photoSkipped')));
