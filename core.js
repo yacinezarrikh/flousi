@@ -19,6 +19,15 @@ export function normalizePhone(raw) {
   return s.length >= 8 ? s : '';
 }
 
+export function formatPhone(raw) {
+  const p = normalizePhone(raw);
+  if (/^212\d{9}$/.test(p)) {
+    const d = p.slice(3);
+    return `+212 ${d[0]} ${d.slice(1, 3)} ${d.slice(3, 5)} ${d.slice(5, 7)} ${d.slice(7, 9)}`;
+  }
+  return p;
+}
+
 export function formatMoney(n, lang) {
   const v = Math.round(Number(n) || 0);
   const s = v.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, '\u00a0'); // unbreakable groups
@@ -122,6 +131,7 @@ export function buildLetter(job, lang, today = todayISO()) {
 
 export function waLink(phone, text) {
   const p = normalizePhone(phone);
-  const t = encodeURIComponent(text);
+  // bidi isolates are for on-screen display only; strip them from what the client receives
+  const t = encodeURIComponent(String(text).replace(/[\u2066\u2069]/g, ''));
   return p ? `https://wa.me/${p}?text=${t}` : `https://wa.me/?text=${t}`;
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  normalizePhone, formatMoney, formatDate, computeJob, createJob, totalOwed,
+  normalizePhone, formatPhone, formatMoney, formatDate, computeJob, createJob, totalOwed,
   buildReminder, buildLetter, waLink, todayISO, TONES, LANGS,
 } from './core.js';
 import { UI } from './i18n.js';
@@ -16,6 +16,11 @@ test('normalizePhone accepts Moroccan formats', () => {
   assert.equal(normalizePhone('612345678'), '212612345678');
   assert.equal(normalizePhone(''), '');
   assert.equal(normalizePhone('12'), '');
+});
+
+test('formatPhone renders a readable Moroccan number', () => {
+  assert.equal(formatPhone('0612345678'), '+212 6 12 34 56 78');
+  assert.equal(formatPhone(''), '');
 });
 
 test('formatMoney and formatDate per language', () => {
@@ -94,6 +99,9 @@ test('waLink uses the international number and encodes the text', () => {
   assert.ok(link.startsWith('https://wa.me/212612345678?text='));
   assert.ok(!link.includes(' '));
   assert.ok(waLink('', 'x').startsWith('https://wa.me/?text='));
+  const isolated = waLink('0612345678', formatMoney(1500, 'ar') + ' باقي');
+  assert.ok(!/%E2%81%A6|%E2%81%A9/.test(isolated), 'bidi isolates are stripped from the outgoing text');
+  assert.ok(isolated.includes('1%C2%A0150'.replace('1%C2%A0150', '1%C2%A0500')), 'the unbreakable group survives encoding');
 });
 
 test('every UI key exists in both languages and is translated', () => {

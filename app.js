@@ -1,8 +1,9 @@
 import { UI, t } from './i18n.js';
 import {
   STORAGE_KEY, LANG_KEY, createJob, computeJob, totalOwed, formatMoney, formatDate,
-  buildReminder, buildLetter, waLink, todayISO,
+  formatPhone, buildReminder, buildLetter, waLink, todayISO,
 } from './core.js';
+import { putPhoto, getPhoto, delPhoto, migratePhotos } from './photos.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -32,8 +33,22 @@ function saveJobs() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state.jobs));
     return true;
   } catch {
-    toast(t(state.lang, 'storageFull'));
-    return false;
+    // last resort: never lose the job because of a picture
+    let dropped = false;
+    for (const job of state.jobs) {
+      if (typeof job.photo === 'string' && job.photo.startsWith('data:')) {
+        job.photo = '';
+        dropped = true;
+      }
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state.jobs));
+      toast(t(state.lang, dropped ? 'photoSkipped' : 'storageFull'));
+      return true;
+    } catch {
+      toast(t(state.lang, 'storageFull'));
+      return false;
+    }
   }
 }
 function currentJob() {
@@ -147,14 +162,14 @@ function jobView() {
   return `
     <div class="panel">
       <h2>${esc(job.client)} <span class="status s-${c.status}">${esc(statusText(c.status))}</span></h2>
-      ${job.phone ? `<p class="hint">${esc(job.phone)}</p>` : ''}
+      ${job.phone ? `<p class="hint">${esc(formatPhone(job.phone))}</p>` : ''}
       <div class="grid3">
         <div class="stat"><span>${L('price')}</span><b>${esc(formatMoney(c.price, state.lang))}</b></div>
         <div class="stat"><span>${L('paid')}</span><b>${esc(formatMoney(c.paid, state.lang))}</b></div>
         <div class="stat"><span>${L('remaining')}</span><b>${esc(formatMoney(c.remaining, state.lang))}</b></div>
       </div>
       <p class="hint">${esc(t(state.lang, 'dueDate'))}: ${esc(formatDate(job.dueDate, state.lang))}</p>
-      ${job.photo ? `<img class="photo" src="${job.photo}" alt="${esc(job.client)}">` : ''}
+      ${(job.hasPhoto || job.photo) ? `<img class="photo" data-photo-id="${job.id}" alt="${esc(job.client)}" ${job.photo ? `src="${job.photo}"` : 'hidden'}>` : ''}
     </div>
 
     <div class="panel">
@@ -236,9 +251,21 @@ function render() {
       : state.view === 'letter' ? letterView()
         : homeView();
   main.innerHTML = html;
+  hydratePhotos();
   if (state.view !== lastView) {
     lastView = state.view;
     window.scrollTo(0, 0);
+  }
+}
+
+async function hydratePhotos() {
+  const imgs = document.querySelectorAll('img[data-photo-id]');
+  for (const img of imgs) {
+    if (img.getAttribute('src')) continue;
+    try {
+      const src = await getPhoto(img.dataset.photoId);
+      if (src) { img.src = src; img.hidden = false; }
+    } catch { /* no photo */ }
   }
 }
 
@@ -285,6 +312,7 @@ document.addEventListener('click', async (ev) => {
   else if (action === 'print') { window.print(); }
   else if (action === 'delete') {
     if (confirm(t(state.lang, 'confirmDelete'))) {
+      delPhoto(state.jobId).catch(() => {});
       state.jobs = state.jobs.filter((j) => j.id !== state.jobId);
       saveJobs();
       state.view = 'home';
@@ -326,6 +354,7 @@ document.addEventListener('submit', (ev) => {
       dueDate: fd.get('dueDate') || todayISO(),
       photo: state.photo,
     });
+    const pendingPhoto = state.photo;
     state.jobs.unshift(job);
     if (saveJobs()) {
       state.jobId = job.id;
@@ -333,6 +362,14 @@ document.addEventListener('submit', (ev) => {
       state.msgLang = state.lang;
       state.tone = 'soft';
       render();
+      if (pendingPhoto) {
+        putPhoto(job.id, pendingPhoto).then(() => {
+          job.hasPhoto = true;
+          saveJobs();
+          render();
+        }).catch(() => toast(t(state.lang, 'photoSkipped')));
+      }
+      $('#msg')?.focus();
     }
   } else if (ev.target.id === 'payForm') {
     const job = currentJob();
@@ -340,13 +377,19 @@ document.addEventListener('submit', (ev) => {
     if (!job || !(amount > 0)) { $('#payAmount')?.focus(); return; }
     job.payments = job.payments || [];
     job.payments.push({ amount, date: todayISO() });
-    if (saveJobs()) render();
+    if (saveJobs()) {
+      render();
+      $('#payAmount')?.focus();
+    }
   }
 });
 
 /* ---------- boot ---------- */
-function boot() {
+async function boot() {
   loadJobs();
+  try {
+    if (await migratePhotos(state.jobs)) saveJobs();
+  } catch { /* IndexedDB unavailable: keep photos inline */ }
   const fromUrl = params.get('lang');
   let stored = null;
   try { stored = localStorage.getItem(LANG_KEY); } catch { stored = null; }
