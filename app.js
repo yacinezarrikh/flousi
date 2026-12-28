@@ -2,7 +2,7 @@ import { UI, t } from './i18n.js';
 import {
   STORAGE_KEY, LANG_KEY, createJob, computeJob, totalOwed, formatMoney, formatDate,
   formatPhone, buildReminder, buildLetter, waLink, todayISO,
-  buildBackup, parseBackup, backupFileName,
+  buildBackup, parseBackup, backupFileName, parseDateInput, datePlaceholder,
 } from './core.js';
 import { putPhoto, getPhoto, delPhoto, migratePhotos, allPhotos } from './photos.js';
 
@@ -146,7 +146,9 @@ function newView() {
       </div>
       <div class="field">
         <label for="dueDate">${L('dueDate')}</label>
-        <input id="dueDate" name="dueDate" type="date" value="${todayISO()}">
+        <input id="dueDate" name="dueDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr"
+          placeholder="${esc(datePlaceholder(state.lang))}" value="${esc(formatDate(todayISO(), state.lang))}">
+        <p class="hint">${L('dateHint')}</p>
       </div>
       <div class="field">
         <label for="photoInput">${L('photo')}</label>
@@ -417,12 +419,14 @@ document.addEventListener('submit', (ev) => {
     const price = Number(fd.get('price'));
     if (!client) { toast(t(state.lang, 'errClient')); $('#client')?.focus(); return; }
     if (!(price > 0)) { toast(t(state.lang, 'errPrice')); $('#price')?.focus(); return; }
+    const due = parseDateInput(fd.get('dueDate'));
+    if (due === null) { toast(t(state.lang, 'dateBad')); $('#dueDate')?.focus(); return; }
     const job = createJob({
       client,
       phone: fd.get('phone'),
       price,
       deposit: fd.get('deposit'),
-      dueDate: fd.get('dueDate') || todayISO(),
+      dueDate: due,
       photo: state.photo,
     });
     const pendingPhoto = state.photo;
