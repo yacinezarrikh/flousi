@@ -2,8 +2,9 @@ import { UI, t } from './i18n.js';
 import {
   STORAGE_KEY, LANG_KEY, createJob, computeJob, totalOwed, formatMoney, formatDate,
   formatPhone, buildReminder, buildLetter, waLink, todayISO,
+  buildBackup, parseBackup, backupFileName,
 } from './core.js';
-import { putPhoto, getPhoto, delPhoto, migratePhotos } from './photos.js';
+import { putPhoto, getPhoto, delPhoto, migratePhotos, allPhotos } from './photos.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -109,6 +110,15 @@ function homeView() {
       <p class="hero-sub">${esc(UI[state.lang].jobsCount(jobs.length))}</p>
     </section>
     ${jobs.length ? `<ul class="jobs">${cards}</ul>` : empty}
+    <div class="panel backup">
+      <h2>${esc(t(state.lang, 'backupTitle'))}</h2>
+      <p class="hint">${esc(t(state.lang, 'backupHint'))}</p>
+      <div class="btn-row">
+        <button class="btn" type="button" data-action="export">${esc(t(state.lang, 'backupExport'))}</button>
+        <button class="btn" type="button" data-action="restore">${esc(t(state.lang, 'backupRestore'))}</button>
+      </div>
+      <input id="restoreInput" type="file" accept="application/json,.json" hidden>
+    </div>
     <button class="fab" type="button" data-action="new">+ ${esc(t(state.lang, 'newJob'))}</button>
   `;
 }
@@ -328,10 +338,63 @@ document.addEventListener('click', async (ev) => {
     }
   } else if (action === 'photo') {
     $('#photoInput')?.click();
+  } else if (action === 'export') {
+    el.disabled = true;
+    exportLedger().finally(() => { el.disabled = false; });
+  } else if (action === 'restore') {
+    $('#restoreInput')?.click();
   }
 });
 
+async function exportLedger() {
+  try {
+    const photos = await allPhotos();
+    const data = buildBackup(state.jobs, photos);
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = backupFileName(todayISO());
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    toast(t(state.lang, 'backupExported')(state.jobs.length));
+  } catch {
+    toast(t(state.lang, 'backupBad'));
+  }
+}
+
+async function restoreLedger(file) {
+  let parsed;
+  try {
+    parsed = parseBackup(await file.text());
+  } catch {
+    toast(t(state.lang, 'backupBad'));
+    return;
+  }
+  const n = parsed.jobs.length;
+  if (!confirm(t(state.lang, 'backupConfirm')(n))) return;
+  state.jobs = parsed.jobs;
+  saveJobs();
+  for (const [id, src] of Object.entries(parsed.photos)) {
+    try { await putPhoto(id, src); } catch { /* photo skipped */ }
+  }
+  await migratePhotos(state.jobs).catch(() => {});
+  saveJobs();
+  state.view = 'home';
+  state.jobId = null;
+  render();
+  toast(t(state.lang, 'backupRestored')(n));
+}
+
 document.addEventListener('change', async (ev) => {
+  if (ev.target.id === 'restoreInput') {
+    const file = ev.target.files && ev.target.files[0];
+    ev.target.value = '';
+    if (file) await restoreLedger(file);
+    return;
+  }
   if (ev.target.id !== 'photoInput') return;
   const file = ev.target.files && ev.target.files[0];
   if (!file) return;
