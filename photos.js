@@ -62,3 +62,24 @@ export async function migratePhotos(jobs) {
   }
   return changed;
 }
+
+/* Every photo in the store, keyed by job id, for the backup export. */
+export async function allPhotos() {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const out = {};
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).openCursor();
+      req.onsuccess = () => {
+        const cur = req.result;
+        if (!cur) { resolve(out); return; }
+        if (typeof cur.value === 'string') out[String(cur.key)] = cur.value;
+        cur.continue();
+      };
+      req.onerror = () => resolve(out);
+    });
+  } catch {
+    return {};
+  }
+}
