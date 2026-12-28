@@ -142,3 +142,57 @@ export function waLink(phone, text) {
   const t = encodeURIComponent(String(text).replace(/[\u2066\u2069]/g, ''));
   return p ? `https://wa.me/${p}?text=${t}` : `https://wa.me/?text=${t}`;
 }
+
+/* ---------- backup ---------- */
+export const BACKUP_APP = 'flousi';
+export const BACKUP_VERSION = 1;
+
+export function buildBackup(jobs, photos = {}, now = new Date()) {
+  return {
+    app: BACKUP_APP,
+    version: BACKUP_VERSION,
+    exportedAt: now.toISOString(),
+    jobs: Array.isArray(jobs) ? jobs : [],
+    photos: photos && typeof photos === 'object' ? photos : {},
+  };
+}
+
+export function backupFileName(dateISO) {
+  return `flousi-backup-${dateISO || todayISO()}.json`;
+}
+
+const isISODate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+export function parseBackup(text) {
+  let data;
+  try {
+    data = JSON.parse(String(text));
+  } catch {
+    throw new Error('json');
+  }
+  if (!data || typeof data !== 'object' || data.app !== BACKUP_APP) throw new Error('app');
+  if (!Array.isArray(data.jobs)) throw new Error('jobs');
+  const today = todayISO();
+  const jobs = data.jobs
+    .filter((j) => j && typeof j === 'object' && typeof j.id === 'string' && j.id)
+    .map((j) => ({
+      id: String(j.id).slice(0, 64),
+      client: String(j.client || '').slice(0, 120),
+      phone: normalizePhone(j.phone),
+      price: Math.max(0, Number(j.price) || 0),
+      dueDate: isISODate(j.dueDate) ? j.dueDate : today,
+      photo: typeof j.photo === 'string' && j.photo.startsWith('data:image/') ? j.photo : '',
+      hasPhoto: !!j.hasPhoto,
+      payments: (Array.isArray(j.payments) ? j.payments : [])
+        .map((p) => ({ amount: Math.max(0, Number(p && p.amount) || 0), date: isISODate(p && p.date) ? p.date : today }))
+        .filter((p) => p.amount > 0),
+      createdAt: isISODate(j.createdAt) ? j.createdAt : today,
+    }));
+  if (data.jobs.length && !jobs.length) throw new Error('empty');
+  const photos = {};
+  const src = data.photos && typeof data.photos === 'object' ? data.photos : {};
+  for (const [key, val] of Object.entries(src)) {
+    if (typeof val === 'string' && val.startsWith('data:image/')) photos[String(key).slice(0, 64)] = val;
+  }
+  return { jobs, photos, exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : null };
+}
