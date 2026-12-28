@@ -19,13 +19,46 @@ export function normalizePhone(raw) {
   return s.length >= 8 ? s : '';
 }
 
+/* A number reads left to right even inside an Arabic sentence: the spaces between
+   groups are neutral, so without isolation the paragraph reverses the groups. */
+export function isoNum(value) {
+  const v = String(value == null ? '' : value);
+  return v ? `\u2066${v}\u2069` : '';
+}
+
 export function formatPhone(raw) {
   const p = normalizePhone(raw);
   if (/^212\d{9}$/.test(p)) {
     const d = p.slice(3);
-    return `+212 ${d[0]} ${d.slice(1, 3)} ${d.slice(3, 5)} ${d.slice(5, 7)} ${d.slice(7, 9)}`;
+    return isoNum(`+212 ${d[0]} ${d.slice(1, 3)} ${d.slice(3, 5)} ${d.slice(5, 7)} ${d.slice(7, 9)}`);
   }
-  return p;
+  return isoNum(p);
+}
+
+/* Dates are typed and read day/month/year, whatever language the phone is in. */
+export function parseDateInput(raw, today = todayISO()) {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return today;
+  let y, mo, d;
+  const dmy = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+  const ymd = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (dmy) {
+    d = +dmy[1]; mo = +dmy[2]; y = +dmy[3];
+    if (y < 100) y += 2000;
+  } else if (ymd) {
+    y = +ymd[1]; mo = +ymd[2]; d = +ymd[3];
+  } else {
+    return null;
+  }
+  if (!(y >= 1900 && y <= 2200 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${y}-${pad(mo)}-${pad(d)}`;
+}
+
+export function datePlaceholder(lang) {
+  return lang === 'fr' ? 'jj/mm/aaaa' : 'نهار/شهر/عام';
 }
 
 export function formatMoney(n, lang) {
