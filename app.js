@@ -144,6 +144,7 @@ function homeView() {
       <p class="hero-total">${esc(formatMoney(total, state.lang))}</p>
       <p class="hero-sub">${esc(UI[state.lang].jobsCount(jobs.length))}</p>
     </section>
+    ${due ? `<p class="hint due hero-due">${esc(due)}</p>` : ''}
     ${jobs.length ? `<div class="search-wrap">
       <label for="search">${esc(t(state.lang, 'searchLabel'))}</label>
       <input id="search" type="search" autocomplete="off" enterkeyhint="search" placeholder="${esc(t(state.lang, 'searchPlaceholder'))}" value="${esc(state.query)}">
@@ -153,7 +154,6 @@ function homeView() {
     <div class="panel backup">
       <h2>${esc(t(state.lang, 'backupTitle'))}</h2>
       <p class="hint">${esc(t(state.lang, 'backupHint'))}</p>
-      ${due ? `<p class="hint due">${esc(due)}</p>` : ''}
       <div class="btn-row">
         <button class="btn" type="button" data-action="export">${esc(t(state.lang, 'backupExport'))}</button>
         <button class="btn" type="button" data-action="restore">${esc(t(state.lang, 'backupRestore'))}</button>
