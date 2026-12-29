@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizePhone, formatPhone, formatMoney, formatDate, computeJob, createJob, totalOwed,
   buildReminder, buildLetter, waLink, todayISO, TONES, LANGS,
-  MAX_AMOUNT, parseBackup, daysSince,
+  MAX_AMOUNT, parseBackup, daysSince, daysLabel,
 } from './core.js';
 import { UI } from './i18n.js';
 
@@ -32,7 +32,8 @@ test('formatPhone renders a readable Moroccan number', () => {
 });
 
 test('formatMoney and formatDate per language', () => {
-  assert.equal(plain(formatMoney(1200, 'ar')), '1 200 د.م.');
+  assert.equal(plain(formatMoney(1200, 'ar')), '1 200 درهم');
+  assert.ok(!formatMoney(1200, 'ar').includes('.'), 'no full stop beside the amount');
   assert.equal(plain(formatMoney(1200, 'fr')), '1 200 DH');
   assert.equal(plain(formatMoney('450', 'fr')), '450 DH');
   assert.equal(plain(formatMoney(null, 'fr')), '0 DH');
@@ -129,6 +130,20 @@ test('daysSince measures whole days and rejects rubbish', () => {
   assert.equal(daysSince('2026-12-30', '2026-12-29'), 0);
   assert.equal(daysSince(null, '2026-12-29'), null);
   assert.equal(daysSince('nope', '2026-12-29'), null);
+});
+
+test('daysLabel follows the Arabic plural shapes and French ones', () => {
+  assert.equal(daysLabel(1, 'ar'), 'يوم واحد');
+  assert.equal(daysLabel(2, 'ar'), 'يومين');
+  assert.equal(daysLabel(3, 'ar'), '3 أيام');
+  assert.equal(daysLabel(9, 'ar'), '9 أيام');
+  assert.equal(daysLabel(10, 'ar'), '10 أيام');
+  assert.equal(daysLabel(11, 'ar'), '11 يوم');
+  assert.equal(daysLabel(25, 'ar'), '25 يوم');
+  assert.equal(daysLabel(100, 'ar'), '100 يوم');
+  assert.equal(daysLabel(1, 'fr'), '1 jour');
+  assert.equal(daysLabel(2, 'fr'), '2 jours');
+  assert.equal(daysLabel(11, 'fr'), '11 jours');
 });
 
 test('every UI key exists in both languages and is translated', () => {
