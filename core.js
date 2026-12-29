@@ -13,7 +13,12 @@ export function normalizePhone(raw) {
   let s = String(raw || '').replace(/[^\d+]/g, '');
   s = s.replace(/^\+/, '');
   if (s.startsWith('00')) s = s.slice(2);
-  if (s.startsWith('212')) return s.length >= 11 ? s : '';
+  if (s.startsWith('212')) {
+    // «+212 06 12 34 56 78» carries the local trunk 0 after the country code; it is not part of the number
+    const rest = s.slice(3).replace(/^0+/, '');
+    const full = '212' + rest;
+    return full.length >= 11 ? full : '';
+  }
   if (s.startsWith('0') && s.length === 10) return '212' + s.slice(1);
   if (/^[5-7]\d{8}$/.test(s)) return '212' + s;
   return s.length >= 8 ? s : '';
