@@ -84,7 +84,18 @@ export function formatMoney(n, lang) {
   const v = Math.round(Number(n) || 0);
   const s = v.toLocaleString('fr-FR').replace(/[\u202f\u00a0]/g, '\u00a0'); // unbreakable groups
   const isolated = `\u2066${s}\u2069`; // keep digits in reading order inside Arabic text
-  return lang === 'ar' ? `${isolated} د.م.` : `${isolated} DH`;
+  // «د.م.» ends on a full stop that reads as a stray dash beside a big number: spell it out
+  return lang === 'ar' ? `${isolated} درهم` : `${isolated} DH`;
+}
+
+/* Arabic counts days in four shapes: 1 يوم واحد, 2 يومين, 3–10 أيام, 11+ يوم. */
+export function daysLabel(n, lang) {
+  const v = Math.abs(Math.round(Number(n) || 0));
+  if (lang === 'fr') return v === 1 ? '1 jour' : `${v} jours`;
+  if (v === 1) return 'يوم واحد';
+  if (v === 2) return 'يومين';
+  if (v >= 3 && v <= 10) return `${v} أيام`;
+  return `${v} يوم`;
 }
 
 export function formatDate(iso, _lang) {
