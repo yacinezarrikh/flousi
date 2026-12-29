@@ -3,10 +3,24 @@ export const LANGS = ['ar', 'fr'];
 export const TONES = ['soft', 'normal', 'firm'];
 export const STORAGE_KEY = 'flousi.v1.jobs';
 export const LANG_KEY = 'flousi.lang';
+export const BACKUP_KEY = 'flousi.lastBackup';
+
+/* A single amount above this is a typo, not a price: one extra zero must never make a wrong ledger. */
+export const MAX_AMOUNT = 10000000;
+export const BACKUP_DAYS = 7;
 
 export function todayISO(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/* Whole days between a stored day and today, or null when there is no usable day. */
+export function daysSince(iso, today = todayISO()) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(String(iso))) return null;
+  const a = Date.parse(String(iso) + 'T00:00:00Z');
+  const b = Date.parse(today + 'T00:00:00Z');
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  return Math.max(0, Math.round((b - a) / 86400000));
 }
 
 export function normalizePhone(raw) {
@@ -227,6 +241,8 @@ export function parseBackup(text) {
       createdAt: isISODate(j.createdAt) ? j.createdAt : today,
     }));
   if (data.jobs.length && !jobs.length) throw new Error('empty');
+  // a file holding an amount above the ceiling is refused, not trimmed silently
+  if (jobs.some((j) => j.price > MAX_AMOUNT || j.payments.some((p) => p.amount > MAX_AMOUNT))) throw new Error('cap');
   const photos = {};
   const src = data.photos && typeof data.photos === 'object' ? data.photos : {};
   for (const [key, val] of Object.entries(src)) {
