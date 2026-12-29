@@ -1,10 +1,10 @@
 import { UI, t } from './i18n.js';
 import {
   STORAGE_KEY, LANG_KEY, createJob, computeJob, totalOwed, formatMoney, formatDate,
-  formatPhone, buildReminder, buildLetter, waLink, todayISO,
+  formatPhone, buildReminder, buildLetter, waLink, todayISO, normalizePhone,
   buildBackup, parseBackup, backupFileName, parseDateInput, datePlaceholder,
 } from './core.js';
-import { putPhoto, getPhoto, delPhoto, migratePhotos, allPhotos } from './photos.js';
+import { putPhoto, getPhoto, delPhoto, migratePhotos, allPhotos, allPhotoKeys } from './photos.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const params = new URLSearchParams(location.search);
@@ -18,6 +18,9 @@ const state = {
   msgLang: 'ar',
   photo: '',
   focusSel: null,
+  editing: null, // job id being edited
+  draft: null, // { jobId, text } — reminder words the user typed, kept across re-renders
+  formDraft: null, // typed job-form values, kept across a language switch
 };
 
 /* ---------- storage ---------- */
@@ -81,6 +84,35 @@ function toast(msg) {
   toastTimer = setTimeout(() => { el.hidden = true; }, 3200);
 }
 
+/* Edit shows the number the way it is typed locally (06 12 34 56 78). */
+function localPhone(p) {
+  const v = String(p || '');
+  return /^212\d{9}$/.test(v) ? '0' + v.slice(3) : v;
+}
+
+/* Keep what the user typed in the job form when the screen re-renders for a language switch. */
+function snapshotForm() {
+  const form = $('#jobForm');
+  if (!form) { state.formDraft = null; return; }
+  const val = (sel) => { const el = $(sel); return el ? el.value : ''; };
+  state.formDraft = {
+    client: val('#client'),
+    phone: val('#phone'),
+    price: val('#price'),
+    deposit: val('#deposit'),
+    dueDate: val('#dueDate'),
+  };
+}
+
+function removePayment(index) {
+  const job = currentJob();
+  if (!job || !Array.isArray(job.payments) || !job.payments[index]) return;
+  const label = formatMoney(job.payments[index].amount, state.lang).replace(/[\u2066\u2069]/g, '');
+  if (!confirm(t(state.lang, 'confirmUndo')(label))) return;
+  job.payments.splice(index, 1);
+  if (saveJobs()) { render(); toast(t(state.lang, 'paymentUndone')); }
+}
+
 /* ---------- views ---------- */
 function homeView() {
   const jobs = sortedJobs();
@@ -125,36 +157,40 @@ function homeView() {
 
 function newView() {
   const L = (k) => esc(t(state.lang, k));
+  const job = state.editing ? state.jobs.find((j) => j.id === state.editing) || null : null;
+  const d = state.formDraft || {};
+  const pick = (k, fallback) => esc(d[k] !== undefined ? d[k] : fallback);
+  const dueValue = pick('dueDate', job ? formatDate(job.dueDate, state.lang) : formatDate(todayISO(), state.lang));
   return `
     <form id="jobForm" class="panel" novalidate>
-      <h2>${L('newJob')}</h2>
+      <h2>${job ? L('editTitle') : L('newJob')}</h2>
       <div class="field">
         <label for="client">${L('client')}</label>
-        <input id="client" name="client" type="text" autocomplete="off" required>
+        <input id="client" name="client" type="text" autocomplete="off" required value="${pick('client', job ? job.client : '')}">
       </div>
       <div class="field">
         <label for="phone">${L('phone')}</label>
-        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="06 12 34 56 78">
+        <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="06 12 34 56 78" value="${pick('phone', job ? localPhone(job.phone) : '')}">
       </div>
       <div class="field">
         <label for="price">${L('price')} (${ccy()})</label>
-        <input id="price" name="price" type="number" inputmode="numeric" min="0" step="1" required>
+        <input id="price" name="price" type="number" inputmode="numeric" min="0" step="1" required value="${pick('price', job ? String(job.price) : '')}">
       </div>
-      <div class="field">
+      ${job ? '' : `<div class="field">
         <label for="deposit">${L('deposit')} (${ccy()})</label>
-        <input id="deposit" name="deposit" type="number" inputmode="numeric" min="0" step="1" value="0">
-      </div>
+        <input id="deposit" name="deposit" type="number" inputmode="numeric" min="0" step="1" value="${pick('deposit', '0')}">
+      </div>`}
       <div class="field">
         <label for="dueDate">${L('dueDate')}</label>
         <input id="dueDate" name="dueDate" type="text" inputmode="numeric" autocomplete="off" dir="ltr"
-          placeholder="${esc(datePlaceholder(state.lang))}" value="${esc(formatDate(todayISO(), state.lang))}">
+          placeholder="${esc(datePlaceholder(state.lang))}" value="${dueValue}">
         <p class="hint">${L('dateHint')}</p>
       </div>
       <div class="field">
         <label for="photoInput">${L('photo')}</label>
         <input id="photoInput" type="file" accept="image/*" capture="environment" hidden>
-        <button class="btn" type="button" data-action="photo">${esc(state.photo ? t(state.lang, 'photoChange') : t(state.lang, 'photoTake'))}</button>
-        <img id="photoPrev" class="photo" alt="" ${state.photo ? `src="${state.photo}"` : 'hidden'}>
+        <button class="btn" type="button" data-action="photo">${esc(state.photo || (job && job.hasPhoto) ? t(state.lang, 'photoChange') : t(state.lang, 'photoTake'))}</button>
+        <img id="photoPrev" class="photo" alt="" data-photo-id="${job ? esc(job.id) : ''}" ${state.photo ? `src="${state.photo}"` : 'hidden'}>
       </div>
       <div class="btn-row">
         <button class="btn btn-primary" type="submit">${L('save')}</button>
@@ -169,7 +205,7 @@ function jobView() {
   if (!job) return homeView();
   const c = computeJob(job);
   const L = (k) => esc(t(state.lang, k));
-  const payments = (job.payments || []).map((p) => `<li><span>${esc(formatDate(p.date, state.lang))}</span><b>${esc(formatMoney(p.amount, state.lang))}</b></li>`).join('');
+  const payments = (job.payments || []).map((p, i) => `<li><span>${esc(formatDate(p.date, state.lang))}</span><b>${esc(formatMoney(p.amount, state.lang))}</b><button class="link-del" type="button" data-action="unpay" data-index="${i}" aria-label="${esc(t(state.lang, 'undoPayment'))}">✕</button></li>`).join('');
 
   return `
     <div class="panel">
@@ -187,13 +223,13 @@ function jobView() {
     <div class="panel">
       <h2>${L('paymentsTitle')}</h2>
       ${payments ? `<ul class="pay-list">${payments}</ul>` : `<p class="hint">${L('noPayments')}</p>`}
-      <form id="payForm" novalidate>
+      ${c.remaining > 0 ? `<form id="payForm" novalidate>
         <div class="field" style="margin-top:12px">
           <label for="payAmount">${L('addPayment')} (${ccy()})</label>
-          <input id="payAmount" name="amount" type="number" inputmode="numeric" min="1" step="1">
+          <input id="payAmount" name="amount" type="number" inputmode="numeric" min="1" step="1" max="${c.remaining}">
         </div>
         <button class="btn btn-primary btn-block" type="submit">${L('addPayment')}</button>
-      </form>
+      </form>` : ''}
     </div>
 
     ${c.remaining <= 0 ? `<div class="panel">
@@ -208,7 +244,7 @@ function jobView() {
         <button type="button" data-action="msglang" data-lang="ar" aria-pressed="${state.msgLang === 'ar'}">${L('msgAr')}</button>
         <button type="button" data-action="msglang" data-lang="fr" aria-pressed="${state.msgLang === 'fr'}">${L('msgFr')}</button>
       </div>
-      <textarea id="msg" dir="${state.msgLang === 'ar' ? 'rtl' : 'ltr'}" aria-label="${L('remind')}">${esc(buildReminder(job, state.tone, state.msgLang))}</textarea>
+      <textarea id="msg" dir="${state.msgLang === 'ar' ? 'rtl' : 'ltr'}" aria-label="${L('remind')}">${esc(state.draft && state.draft.jobId === job.id ? state.draft.text : buildReminder(job, state.tone, state.msgLang))}</textarea>
       ${job.phone ? '' : `<p class="hint">${L('phoneMissing')}</p>`}
       <div class="btn-row">
         <button class="btn btn-primary" type="button" data-action="send">${L('sendWhatsapp')}</button>
@@ -216,6 +252,7 @@ function jobView() {
     </div>`}
 
     <div class="btn-row">
+      <button class="btn" type="button" data-action="edit">${L('edit')}</button>
       <button class="btn" type="button" data-action="letter">${L('letter')}</button>
       <button class="btn btn-danger" type="button" data-action="delete">${L('del')}</button>
     </div>
@@ -313,17 +350,25 @@ document.addEventListener('click', async (ev) => {
   const pick = ev.target.closest('[data-pick]');
   if (pick) { setLang(pick.dataset.pick); return; }
 
-  if (ev.target.closest('#langBtn')) { setLang(state.lang === 'ar' ? 'fr' : 'ar'); return; }
+  if (ev.target.closest('#langBtn')) { snapshotForm(); setLang(state.lang === 'ar' ? 'fr' : 'ar'); return; }
 
   const el = ev.target.closest('[data-action]');
   if (!el) return;
   const action = el.dataset.action;
 
-  if (action === 'new') { state.view = 'new'; state.photo = ''; render(); $('#client')?.focus(); }
-  else if (action === 'back') { state.view = state.view === 'letter' ? 'job' : 'home'; render(); }
-  else if (action === 'open') { state.jobId = el.dataset.id; state.view = 'job'; state.tone = 'soft'; state.msgLang = state.lang; render(); }
-  else if (action === 'tone') { state.focusSel = `[data-action="tone"][data-tone="${el.dataset.tone}"]`; state.tone = el.dataset.tone; render(); }
-  else if (action === 'msglang') { state.focusSel = `[data-action="msglang"][data-lang="${el.dataset.lang}"]`; state.msgLang = el.dataset.lang; render(); }
+  if (action === 'new') { state.editing = null; state.formDraft = null; state.view = 'new'; state.photo = ''; render(); $('#client')?.focus(); }
+  else if (action === 'back') {
+    state.formDraft = null;
+    if (state.view === 'new' && state.editing) { state.editing = null; state.view = 'job'; }
+    else if (state.view === 'letter') { state.view = 'job'; }
+    else { state.view = 'home'; }
+    render();
+  }
+  else if (action === 'open') { state.jobId = el.dataset.id; state.view = 'job'; state.tone = 'soft'; state.msgLang = state.lang; state.draft = null; render(); }
+  else if (action === 'edit') { state.editing = state.jobId; state.formDraft = null; state.photo = ''; state.view = 'new'; render(); $('#client')?.focus(); }
+  else if (action === 'tone') { state.draft = null; state.focusSel = `[data-action="tone"][data-tone="${el.dataset.tone}"]`; state.tone = el.dataset.tone; render(); }
+  else if (action === 'msglang') { state.draft = null; state.focusSel = `[data-action="msglang"][data-lang="${el.dataset.lang}"]`; state.msgLang = el.dataset.lang; render(); }
+  else if (action === 'unpay') { removePayment(Number(el.dataset.index)); }
   else if (action === 'send') {
     const job = currentJob();
     const text = $('#msg').value;
@@ -384,6 +429,11 @@ async function restoreLedger(file) {
   }
   await migratePhotos(state.jobs).catch(() => {});
   saveJobs();
+  // a restored ledger no longer has the old jobs: drop the photos nothing points at
+  const keep = new Set(state.jobs.map((j) => j.id));
+  for (const key of await allPhotoKeys()) {
+    if (!keep.has(key)) { try { await delPhoto(key); } catch { /* ignore */ } }
+  }
   state.view = 'home';
   state.jobId = null;
   render();
@@ -411,6 +461,10 @@ document.addEventListener('change', async (ev) => {
   if (btn) btn.textContent = t(state.lang, 'photoChange');
 });
 
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'msg') state.draft = { jobId: state.jobId, text: ev.target.value };
+});
+
 document.addEventListener('submit', (ev) => {
   ev.preventDefault();
   if (ev.target.id === 'jobForm') {
@@ -421,36 +475,54 @@ document.addEventListener('submit', (ev) => {
     if (!(price > 0)) { toast(t(state.lang, 'errPrice')); $('#price')?.focus(); return; }
     const due = parseDateInput(fd.get('dueDate'));
     if (due === null) { toast(t(state.lang, 'dateBad')); $('#dueDate')?.focus(); return; }
-    const job = createJob({
-      client,
-      phone: fd.get('phone'),
-      price,
-      deposit: fd.get('deposit'),
-      dueDate: due,
-      photo: state.photo,
-    });
     const pendingPhoto = state.photo;
-    state.jobs.unshift(job);
-    if (saveJobs()) {
+    state.formDraft = null;
+
+    if (state.editing) {
+      const job = state.jobs.find((j) => j.id === state.editing);
+      if (!job) { state.editing = null; state.view = 'home'; render(); return; }
+      job.client = client;
+      job.phone = normalizePhone(fd.get('phone'));
+      job.price = price;
+      job.dueDate = due;
+      if (pendingPhoto) job.hasPhoto = true;
+      if (!saveJobs()) return;
+      state.editing = null;
       state.jobId = job.id;
       state.view = 'job';
-      state.msgLang = state.lang;
-      state.tone = 'soft';
+      state.photo = '';
       render();
       if (pendingPhoto) {
-        putPhoto(job.id, pendingPhoto).then(() => {
-          job.hasPhoto = true;
-          job.photo = ''; // the bytes now live in IndexedDB only
-          saveJobs();
-          render();
-        }).catch(() => toast(t(state.lang, 'photoSkipped')));
+        putPhoto(job.id, pendingPhoto)
+          .then(() => { saveJobs(); render(); })
+          .catch(() => { job.hasPhoto = false; job.photo = pendingPhoto; saveJobs(); render(); toast(t(state.lang, 'photoSkipped')); });
       }
-      $('#msg')?.focus();
+      toast(t(state.lang, 'saved'));
+      return;
     }
+
+    const job = createJob({ client, phone: fd.get('phone'), price, deposit: fd.get('deposit'), dueDate: due, photo: '' });
+    if (pendingPhoto) job.hasPhoto = true;
+    state.jobs.unshift(job);
+    if (!saveJobs()) { state.jobs.shift(); return; }
+    state.jobId = job.id;
+    state.view = 'job';
+    state.msgLang = state.lang;
+    state.tone = 'soft';
+    state.draft = null;
+    render();
+    if (pendingPhoto) {
+      putPhoto(job.id, pendingPhoto)
+        .then(() => { saveJobs(); })
+        .catch(() => { job.hasPhoto = false; job.photo = pendingPhoto; saveJobs(); render(); toast(t(state.lang, 'photoSkipped')); });
+    }
+    $('#msg')?.focus();
   } else if (ev.target.id === 'payForm') {
     const job = currentJob();
     const amount = Number(new FormData(ev.target).get('amount'));
-    if (!job || !(amount > 0)) { $('#payAmount')?.focus(); return; }
+    if (!job || !(amount > 0)) { toast(t(state.lang, 'errAmount')); $('#payAmount')?.focus(); return; }
+    const now = computeJob(job);
+    if (amount > now.remaining) { toast(t(state.lang, 'errAmountMax')(formatMoney(now.remaining, state.lang))); $('#payAmount')?.focus(); return; }
     job.payments = job.payments || [];
     job.payments.push({ amount, date: todayISO() });
     if (saveJobs()) {
