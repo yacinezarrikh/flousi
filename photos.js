@@ -63,6 +63,21 @@ export async function migratePhotos(jobs) {
   return changed;
 }
 
+/* Every photo key in the store, so a restore can drop the ones no job uses any more. */
+export async function allPhotoKeys() {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(STORE, 'readonly');
+      const req = tx.objectStore(STORE).getAllKeys();
+      req.onsuccess = () => resolve((req.result || []).map(String));
+      req.onerror = () => resolve([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
 /* Every photo in the store, keyed by job id, for the backup export. */
 export async function allPhotos() {
   try {
