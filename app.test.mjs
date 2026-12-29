@@ -14,12 +14,17 @@ test('normalizePhone accepts Moroccan formats', () => {
   assert.equal(normalizePhone('+212 6 12 34 56 78'), '212612345678');
   assert.equal(normalizePhone('00212612345678'), '212612345678');
   assert.equal(normalizePhone('612345678'), '212612345678');
+  assert.equal(normalizePhone('+212 06 12 34 56 78'), '212612345678');
+  assert.equal(normalizePhone('00212 061 234 5678'), '212612345678');
+  assert.equal(normalizePhone('2120612345678'), '212612345678');
   assert.equal(normalizePhone(''), '');
   assert.equal(normalizePhone('12'), '');
 });
 
 test('formatPhone renders a readable Moroccan number', () => {
-  assert.equal(formatPhone('0612345678'), '+212 6 12 34 56 78');
+  assert.equal(plain(formatPhone('0612345678')), '+212 6 12 34 56 78');
+  assert.equal(plain(formatPhone('+212 06 12 34 56 78')), '+212 6 12 34 56 78');
+  assert.ok(formatPhone('0612345678').includes('\u2066'), 'the number is bidi-isolated inside Arabic text');
   assert.equal(formatPhone(''), '');
 });
 
@@ -97,6 +102,7 @@ test('letter renders in both languages with the balance', () => {
 test('waLink uses the international number and encodes the text', () => {
   const link = waLink('0612345678', 'سلام 1 000 د.م.');
   assert.ok(link.startsWith('https://wa.me/212612345678?text='));
+  assert.ok(waLink('+212 06 12 34 56 78', 'x').startsWith('https://wa.me/212612345678?text='), 'a number typed with +212 0 goes to the right recipient');
   assert.ok(!link.includes(' '));
   assert.ok(waLink('', 'x').startsWith('https://wa.me/?text='));
   const isolated = waLink('0612345678', formatMoney(1500, 'ar') + ' باقي');
