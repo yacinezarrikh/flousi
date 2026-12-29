@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizePhone, formatPhone, formatMoney, formatDate, computeJob, createJob, totalOwed,
   buildReminder, buildLetter, waLink, todayISO, TONES, LANGS,
+  MAX_AMOUNT, parseBackup, daysSince,
 } from './core.js';
 import { UI } from './i18n.js';
 
@@ -17,6 +18,8 @@ test('normalizePhone accepts Moroccan formats', () => {
   assert.equal(normalizePhone('+212 06 12 34 56 78'), '212612345678');
   assert.equal(normalizePhone('00212 061 234 5678'), '212612345678');
   assert.equal(normalizePhone('2120612345678'), '212612345678');
+  assert.equal(normalizePhone('ABC'), '');
+  assert.equal(normalizePhone('1'), '');
   assert.equal(normalizePhone(''), '');
   assert.equal(normalizePhone('12'), '');
 });
@@ -108,6 +111,24 @@ test('waLink uses the international number and encodes the text', () => {
   const isolated = waLink('0612345678', formatMoney(1500, 'ar') + ' باقي');
   assert.ok(!/%E2%81%A6|%E2%81%A9/.test(isolated), 'bidi isolates are stripped from the outgoing text');
   assert.ok(isolated.includes('1%C2%A0150'.replace('1%C2%A0150', '1%C2%A0500')), 'the unbreakable group survives encoding');
+});
+
+test('a single amount above the ceiling is refused, not trimmed', () => {
+  assert.equal(MAX_AMOUNT, 10000000);
+  const ok = { app: 'flousi', version: 1, jobs: [{ id: 'k1', client: 'A', price: MAX_AMOUNT, payments: [{ amount: MAX_AMOUNT, date: '2026-12-01' }] }], photos: {} };
+  assert.equal(parseBackup(JSON.stringify(ok)).jobs.length, 1);
+  const tooBig = { app: 'flousi', version: 1, jobs: [{ id: 'k2', client: 'B', price: MAX_AMOUNT + 1 }], photos: {} };
+  assert.throws(() => parseBackup(JSON.stringify(tooBig)), /cap/);
+  const bigPayment = { app: 'flousi', version: 1, jobs: [{ id: 'k3', client: 'C', price: 500, payments: [{ amount: MAX_AMOUNT + 1, date: '2026-12-01' }] }], photos: {} };
+  assert.throws(() => parseBackup(JSON.stringify(bigPayment)), /cap/);
+});
+
+test('daysSince measures whole days and rejects rubbish', () => {
+  assert.equal(daysSince('2026-12-29', '2026-12-29'), 0);
+  assert.equal(daysSince('2026-12-22', '2026-12-29'), 7);
+  assert.equal(daysSince('2026-12-30', '2026-12-29'), 0);
+  assert.equal(daysSince(null, '2026-12-29'), null);
+  assert.equal(daysSince('nope', '2026-12-29'), null);
 });
 
 test('every UI key exists in both languages and is translated', () => {
