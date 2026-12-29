@@ -1,5 +1,5 @@
 /* Flousi service worker. Cache names are scoped to the "flousi-" prefix only. */
-const VERSION = 'flousi-2026-12-29.1';
+const VERSION = 'flousi-2026-12-29.2';
 const CACHE = VERSION;
 const ASSETS = ['./', './index.html', './styles.css', './app.js', './core.js', './i18n.js', './photos.js', './manifest.webmanifest', './icon.svg'];
 
