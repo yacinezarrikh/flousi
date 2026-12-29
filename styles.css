@@ -88,6 +88,11 @@ textarea{min-height:120px; resize:vertical; line-height:1.45}
 .pay-list li{display:flex; justify-content:space-between; gap:10px; border-bottom:1px dashed var(--line); padding-bottom:8px; font-size:15px; align-items:center}
 .pay-list li b{margin-inline-start:auto}
 .link-del{min-width:36px; min-height:36px; border:1px solid var(--line); background:#fff; color:#a03a2b; border-radius:9px; font:inherit; font-size:16px; line-height:1; cursor:pointer}
+.search-wrap{margin:0 0 12px}
+.search-wrap label{display:block; font-size:13px; color:var(--muted); margin-bottom:6px}
+.search-wrap input{width:100%; min-height:44px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; font:inherit; background:#fff; color:var(--ink)}
+.jobs li[hidden]{display:none}
+.hint.due{color:#7a5200; background:#fff6e0; border:1px solid #f0dca8; border-radius:10px; padding:8px 10px; margin-top:10px}
 .photo{width:100%; border-radius:12px; border:1px solid var(--line); display:block; margin-top:10px}
 
 .sheet{background:#fff; border-radius:8px; padding:28px 24px; margin-top:14px; box-shadow:var(--shadow); min-height:60vh}
