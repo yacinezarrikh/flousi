@@ -2,7 +2,7 @@ import { UI, t } from './i18n.js';
 import {
   STORAGE_KEY, LANG_KEY, BACKUP_KEY, MAX_AMOUNT, BACKUP_DAYS,
   createJob, computeJob, totalOwed, formatMoney, formatDate,
-  formatPhone, buildReminder, buildLetter, waLink, todayISO, normalizePhone, daysSince,
+  formatPhone, buildReminder, buildLetter, waLink, todayISO, normalizePhone, daysSince, daysLabel,
   buildBackup, parseBackup, backupFileName, parseDateInput, datePlaceholder,
 } from './core.js';
 import { putPhoto, getPhoto, delPhoto, migratePhotos, allPhotos, allPhotoKeys } from './photos.js';
@@ -64,7 +64,7 @@ function currentJob() {
 
 /* ---------- helpers ---------- */
 function ccy() {
-  return state.lang === 'ar' ? 'د.م.' : 'DH';
+  return state.lang === 'ar' ? 'درهم' : 'DH';
 }
 function statusText(status) {
   return t(state.lang, { paid: 'statusPaid', overdue: 'statusOverdue', soon: 'statusSoon', open: 'statusOpen' }[status]);
@@ -172,7 +172,7 @@ function backupHint() {
   const days = daysSince(last);
   if (days === null) return t(state.lang, 'backupNever');
   if (days < BACKUP_DAYS) return '';
-  return t(state.lang, 'backupDue')(days);
+  return t(state.lang, 'backupDue')(daysLabel(days, state.lang));
 }
 
 /* Filtering hides rows in place, so the keyboard and the caret stay put. */
